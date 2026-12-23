@@ -140,6 +140,11 @@
     <div class="card">
       <h2>Family birthdays 🎂</h2>
       <p>Private to admins. Sorted by who is celebrating next, so nobody is forgotten.</p>
+      <div class="tabs" style="margin-bottom:6px">
+        <button id="viewMonth" type="button">By month (Jan – Dec)</button>
+        <button id="viewUpcoming" type="button" class="ghost">Coming up next</button>
+      </div>
+      <p id="bCount" style="margin:0 0 8px"></p>
       <label for="bSearch">Search a name</label>
       <input id="bSearch" type="text" placeholder="Type a name…">
       <div id="bList" style="margin-top:10px"></div>
@@ -297,64 +302,77 @@ function whenText(person) {
   return `${person.day} ${MONTHS[person.month - 1]}`;
 }
 
+let viewMode = 'month';
+const MONTH_FULL = ['January','February','March','April','May','June','July','August','September','October','November','December'];
+
+function personRow(person) {
+  const row = document.createElement('div');
+  row.className = 'person' + (daysUntil(person) === 0 ? ' today' : '');
+  const left = document.createElement('div');
+  const name = document.createElement('div');
+  name.textContent = person.name;
+  const meta = document.createElement('div');
+  meta.className = 'meta';
+  const nextYear = new Date(Date.now() + daysUntil(person) * 86400000).getFullYear();
+  const age = person.year ? ` · turns ${nextYear - person.year}` : '';
+  meta.textContent = `${person.day} ${MONTHS[person.month - 1]}${person.year ? ' ' + person.year : ''}${age}`;
+  left.append(name, meta);
+  const right = document.createElement('div');
+  right.style.display = 'flex'; right.style.gap = '8px'; right.style.alignItems = 'center'; right.style.flexWrap = 'wrap';
+  const when = document.createElement('span');
+  when.className = 'when';
+  when.textContent = whenText(person);
+  right.appendChild(when);
+  if (person.phone) {
+    const wish = document.createElement('button');
+    wish.type = 'button'; wish.className = 'ghost'; wish.textContent = 'Wish 🎂';
+    wish.addEventListener('click', () => {
+      const number = person.phone.replace(/[^0-9]/g, '');
+      const text = encodeURIComponent(`Happy birthday, ${person.name.split(' ')[0]}! 🎉 The Phos Family celebrates you today. May God's light shine brighter in your new year.`);
+      window.open(`https://wa.me/${number}?text=${text}`, '_blank');
+    });
+    right.appendChild(wish);
+  }
+  const remove = document.createElement('button');
+  remove.type = 'button'; remove.className = 'ghost'; remove.textContent = 'Remove';
+  remove.addEventListener('click', async () => {
+    if (!confirm(`Remove ${person.name} from birthdays?`)) return;
+    people = people.filter((p) => p !== person);
+    await saveBirthdays();
+  });
+  right.appendChild(remove);
+  row.append(left, right);
+  return row;
+}
+
 function renderBirthdays() {
   const query = $('bSearch').value.trim().toLowerCase();
-  const sorted = [...people]
-    .filter((person) => person.name.toLowerCase().includes(query))
-    .sort((a, b) => daysUntil(a) - daysUntil(b));
+  const filtered = people.filter((person) => person.name.toLowerCase().includes(query));
   const list = $('bList');
   list.textContent = '';
   $('bEmpty').classList.toggle('hidden', people.length > 0);
-  const groups = [
-    ['Celebrating today', sorted.filter((p) => daysUntil(p) === 0)],
-    ['Next 7 days', sorted.filter((p) => daysUntil(p) >= 1 && daysUntil(p) <= 7)],
-    ['Coming up', sorted.filter((p) => daysUntil(p) > 7)],
-  ];
+  $('bCount').textContent = people.length ? `${people.length} ${people.length === 1 ? 'person' : 'people'} in the family list` : '';
+  let groups;
+  if (viewMode === 'month') {
+    groups = MONTH_FULL.map((monthName, index) => [
+      monthName,
+      filtered.filter((p) => p.month === index + 1).sort((a, b) => a.day - b.day || a.name.localeCompare(b.name)),
+    ]);
+  } else {
+    const sorted = [...filtered].sort((a, b) => daysUntil(a) - daysUntil(b));
+    groups = [
+      ['Celebrating today', sorted.filter((p) => daysUntil(p) === 0)],
+      ['Next 7 days', sorted.filter((p) => daysUntil(p) >= 1 && daysUntil(p) <= 7)],
+      ['Coming up', sorted.filter((p) => daysUntil(p) > 7)],
+    ];
+  }
   for (const [title, group] of groups) {
     if (!group.length) continue;
     const heading = document.createElement('div');
     heading.className = 'groupTitle';
-    heading.textContent = title;
+    heading.textContent = `${title} · ${group.length}`;
     list.appendChild(heading);
-    for (const person of group) {
-      const row = document.createElement('div');
-      row.className = 'person' + (daysUntil(person) === 0 ? ' today' : '');
-      const left = document.createElement('div');
-      const name = document.createElement('div');
-      name.textContent = person.name;
-      const meta = document.createElement('div');
-      meta.className = 'meta';
-      const nextYear = new Date(Date.now() + daysUntil(person) * 86400000).getFullYear();
-      const age = person.year ? ` · turns ${nextYear - person.year}` : '';
-      meta.textContent = `${person.day} ${MONTHS[person.month - 1]}${person.year ? ' ' + person.year : ''}${age}`;
-      left.append(name, meta);
-      const right = document.createElement('div');
-      right.style.display = 'flex'; right.style.gap = '8px'; right.style.alignItems = 'center';
-      const when = document.createElement('span');
-      when.className = 'when';
-      when.textContent = whenText(person);
-      right.appendChild(when);
-      if (person.phone) {
-        const wish = document.createElement('button');
-        wish.type = 'button'; wish.className = 'ghost'; wish.textContent = 'Wish 🎂';
-        wish.addEventListener('click', () => {
-          const number = person.phone.replace(/[^0-9]/g, '');
-          const text = encodeURIComponent(`Happy birthday, ${person.name.split(' ')[0]}! 🎉 The Phos Family celebrates you today. May God's light shine brighter in your new year.`);
-          window.open(`https://wa.me/${number}?text=${text}`, '_blank');
-        });
-        right.appendChild(wish);
-      }
-      const remove = document.createElement('button');
-      remove.type = 'button'; remove.className = 'ghost'; remove.textContent = 'Remove';
-      remove.addEventListener('click', async () => {
-        if (!confirm(`Remove ${person.name} from birthdays?`)) return;
-        people = people.filter((p) => p !== person);
-        await saveBirthdays();
-      });
-      right.appendChild(remove);
-      row.append(left, right);
-      list.appendChild(row);
-    }
+    for (const person of group) list.appendChild(personRow(person));
   }
 }
 
@@ -381,6 +399,8 @@ function showTab(birthdays) {
 $('tabInfo').addEventListener('click', () => showTab(false));
 $('tabBirthdays').addEventListener('click', () => showTab(true));
 $('bSearch').addEventListener('input', renderBirthdays);
+$('viewMonth').addEventListener('click', () => { viewMode = 'month'; $('viewMonth').className = ''; $('viewUpcoming').className = 'ghost'; renderBirthdays(); });
+$('viewUpcoming').addEventListener('click', () => { viewMode = 'upcoming'; $('viewUpcoming').className = ''; $('viewMonth').className = 'ghost'; renderBirthdays(); });
 
 $('bAdd').addEventListener('click', async () => {
   const status = $('bStatus');
