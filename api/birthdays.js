@@ -23,7 +23,7 @@ function sanitize(input) {
         month: Math.min(12, Math.max(1, parseInt(person?.month, 10) || 0)),
         day: Math.min(31, Math.max(1, parseInt(person?.day, 10) || 0)),
         year: person?.year ? Math.min(2100, Math.max(1900, parseInt(person.year, 10) || 0)) || null : null,
-        phone: clean(person?.phone, 30),
+        phone: clean(person?.phone, 60),
       }))
       .filter((person) => person.name && person.month >= 1 && person.day >= 1),
   };

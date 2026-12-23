@@ -168,7 +168,7 @@
       </div>
       <div class="row">
         <div><label for="bYear">Year (optional)</label><input id="bYear" type="text" inputmode="numeric" placeholder="1998"></div>
-        <div><label for="bPhone">WhatsApp number (optional)</label><input id="bPhone" type="text" placeholder="2348012345678"></div>
+        <div><label for="bPhone">WhatsApp number(s) (optional, separate two with a comma)</label><input id="bPhone" type="text" placeholder="2348012345678"></div>
       </div>
       <div class="actions" style="margin-top:20px">
         <button id="bAdd" type="button">Add birthday</button>
@@ -323,16 +323,18 @@ function personRow(person) {
   when.className = 'when';
   when.textContent = whenText(person);
   right.appendChild(when);
-  if (person.phone) {
+  const numbers = (person.phone || '').split(',').map((n) => n.replace(/[^0-9]/g, '')).filter(Boolean);
+  numbers.forEach((number, index) => {
     const wish = document.createElement('button');
-    wish.type = 'button'; wish.className = 'ghost'; wish.textContent = 'Wish 🎂';
+    wish.type = 'button'; wish.className = 'ghost';
+    wish.textContent = numbers.length > 1 ? `Wish ${index + 1} 🎂` : 'Wish 🎂';
+    wish.title = `WhatsApp ${number}`;
     wish.addEventListener('click', () => {
-      const number = person.phone.replace(/[^0-9]/g, '');
       const text = encodeURIComponent(`Happy birthday, ${person.name.split(' ')[0]}! 🎉 The Phos Family celebrates you today. May God's light shine brighter in your new year.`);
       window.open(`https://wa.me/${number}?text=${text}`, '_blank');
     });
     right.appendChild(wish);
-  }
+  });
   const remove = document.createElement('button');
   remove.type = 'button'; remove.className = 'ghost'; remove.textContent = 'Remove';
   remove.addEventListener('click', async () => {
