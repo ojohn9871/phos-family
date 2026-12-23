@@ -35,8 +35,21 @@
   .hidden{display:none}
   a{color:var(--flame2)}
   .topbar{display:flex;justify-content:space-between;align-items:center;gap:12px;flex-wrap:wrap}
-  .tabs{display:flex;gap:10px;margin-bottom:18px}
-  .tabs button{flex:1}
+  .tabs{display:flex;gap:10px;margin-bottom:18px;flex-wrap:wrap}
+  .tabs button{flex:1 1 180px}
+  .prayer-item{border:1px solid var(--line);border-radius:16px;padding:18px;margin:14px 0;background:#160d08}
+  .prayer-item.prayed{opacity:.72}
+  .prayer-head{display:flex;justify-content:space-between;gap:12px;flex-wrap:wrap;align-items:flex-start}
+  .prayer-name{font-weight:800;font-size:17px}
+  .prayer-meta{color:var(--muted);font-size:13px;margin-top:3px}
+  .prayer-badges{display:flex;gap:7px;flex-wrap:wrap}
+  .badge{border:1px solid var(--line);border-radius:999px;padding:5px 10px;font-size:12px;font-weight:700;color:var(--muted)}
+  .badge.new{border-color:var(--flame);color:var(--flame2)}
+  .badge.prayed{border-color:#2f6b3c;color:#8fe3a8}
+  .prayer-text{white-space:pre-wrap;line-height:1.55;margin:14px 0;color:var(--cream)}
+  .prayer-actions{display:flex;gap:9px;flex-wrap:wrap;align-items:center}
+  .prayer-actions button,.prayer-actions a{padding:9px 16px;font-size:14px}
+  .prayer-actions a{border:1px solid var(--line);border-radius:999px;text-decoration:none;font-weight:700}
   .tabs button.ghost{color:var(--muted)}
   select{width:100%;background:#120b08;border:1px solid var(--line);border-radius:12px;color:var(--cream);padding:12px 14px;font-size:16px}
   .person{display:flex;justify-content:space-between;align-items:center;gap:12px;padding:12px 0;border-bottom:1px solid var(--line)}
@@ -80,6 +93,7 @@
     <div class="tabs">
       <button id="tabInfo" type="button">Website information</button>
       <button id="tabBirthdays" type="button" class="ghost">Birthdays 🎂</button>
+      <button id="tabPrayer" type="button" class="ghost">Prayer requests 🙏</button>
     </div>
     <div id="infoPanel">
 
@@ -185,6 +199,27 @@
         <button id="bBulkAdd" type="button" class="ghost">Add all</button>
         <span id="bBulkStatus"></span>
       </div>
+    </div>
+  </section>
+
+  <section id="prayerPanel" class="hidden">
+    <div class="card">
+      <h2>Prayer requests 🙏</h2>
+      <p>Private to logged-in admins. Newest first. “Admins only” requests must not be shared; “share anonymously” requests may be shared without the person’s name or number.</p>
+      <div class="tabs" style="margin-bottom:6px">
+        <button id="prayerFilterNew" type="button">New</button>
+        <button id="prayerFilterAll" type="button" class="ghost">All</button>
+        <button id="prayerFilterPrayed" type="button" class="ghost">Prayed</button>
+      </div>
+      <p id="prayerCount" style="margin:0 0 8px"></p>
+      <label for="prayerSearch">Search requests</label>
+      <input id="prayerSearch" type="text" placeholder="Search name, area or words…">
+      <div class="actions" style="margin-top:16px">
+        <button id="prayerRefresh" type="button" class="ghost">Refresh</button>
+        <span id="prayerStatus"></span>
+      </div>
+      <div id="prayerList"></div>
+      <p id="prayerEmpty" class="hidden">No prayer requests here yet.</p>
     </div>
   </section>
 </div>
@@ -390,16 +425,22 @@ async function loadBirthdays() {
   renderBirthdays();
 }
 
-function showTab(birthdays) {
-  $('infoPanel').classList.toggle('hidden', birthdays);
-  $('saveActions').classList.toggle('hidden', birthdays);
+function showTab(mode) {
+  const birthdays = mode === 'birthdays';
+  const prayer = mode === 'prayer';
+  $('infoPanel').classList.toggle('hidden', birthdays || prayer);
+  $('saveActions').classList.toggle('hidden', birthdays || prayer);
   $('birthdaysPanel').classList.toggle('hidden', !birthdays);
-  $('tabInfo').className = birthdays ? 'ghost' : '';
+  $('prayerPanel').classList.toggle('hidden', !prayer);
+  $('tabInfo').className = mode === 'info' ? '' : 'ghost';
   $('tabBirthdays').className = birthdays ? '' : 'ghost';
+  $('tabPrayer').className = prayer ? '' : 'ghost';
   if (birthdays) loadBirthdays().catch((e) => { $('bStatus').textContent = e.message; $('bStatus').className = 'err'; });
+  if (prayer) loadPrayerRequests().catch((e) => { $('prayerStatus').textContent = e.message; $('prayerStatus').className = 'err'; });
 }
-$('tabInfo').addEventListener('click', () => showTab(false));
-$('tabBirthdays').addEventListener('click', () => showTab(true));
+$('tabInfo').addEventListener('click', () => showTab('info'));
+$('tabBirthdays').addEventListener('click', () => showTab('birthdays'));
+$('tabPrayer').addEventListener('click', () => showTab('prayer'));
 $('bSearch').addEventListener('input', renderBirthdays);
 $('viewMonth').addEventListener('click', () => { viewMode = 'month'; $('viewMonth').className = ''; $('viewUpcoming').className = 'ghost'; renderBirthdays(); });
 $('viewUpcoming').addEventListener('click', () => { viewMode = 'upcoming'; $('viewUpcoming').className = ''; $('viewMonth').className = 'ghost'; renderBirthdays(); });
@@ -448,6 +489,159 @@ $('bBulkAdd').addEventListener('click', async () => {
     status.textContent = error.message; status.className = 'err';
   }
 });
+
+
+// ---- Private prayer requests ----
+let prayerRequests = [];
+let prayerFilter = 'new';
+
+function prayerDate(value) {
+  const date = new Date(value);
+  if (Number.isNaN(date.getTime())) return '';
+  return new Intl.DateTimeFormat('en-NG', {
+    timeZone: 'Africa/Lagos', day: 'numeric', month: 'short', year: 'numeric',
+    hour: 'numeric', minute: '2-digit'
+  }).format(date);
+}
+
+function renderPrayerRequests() {
+  const query = $('prayerSearch').value.trim().toLowerCase();
+  const counts = {
+    total: prayerRequests.length,
+    new: prayerRequests.filter((item) => item.status === 'new').length,
+    prayed: prayerRequests.filter((item) => item.status === 'prayed').length,
+  };
+  $('prayerCount').textContent = `${counts.new} new · ${counts.prayed} prayed · ${counts.total} total`;
+  $('tabPrayer').textContent = counts.new ? `Prayer requests 🙏 (${counts.new} new)` : 'Prayer requests 🙏';
+  for (const [id, value] of [['prayerFilterNew','new'],['prayerFilterAll','all'],['prayerFilterPrayed','prayed']]) {
+    $(id).className = prayerFilter === value ? '' : 'ghost';
+  }
+  const visible = prayerRequests.filter((item) => {
+    if (prayerFilter !== 'all' && item.status !== prayerFilter) return false;
+    const haystack = `${item.name} ${item.category} ${item.request} ${item.phone}`.toLowerCase();
+    return haystack.includes(query);
+  });
+  const list = $('prayerList');
+  list.textContent = '';
+  $('prayerEmpty').classList.toggle('hidden', visible.length > 0);
+  $('prayerEmpty').textContent = prayerFilter === 'new'
+    ? 'No new prayer requests. Everything here has been prayed over. 🙏'
+    : 'No prayer requests here yet.';
+
+  for (const item of visible) {
+    const card = document.createElement('article');
+    card.className = 'prayer-item' + (item.status === 'prayed' ? ' prayed' : '');
+
+    const head = document.createElement('div');
+    head.className = 'prayer-head';
+    const who = document.createElement('div');
+    const name = document.createElement('div');
+    name.className = 'prayer-name';
+    name.textContent = item.name || 'Anonymous';
+    const meta = document.createElement('div');
+    meta.className = 'prayer-meta';
+    meta.textContent = [prayerDate(item.createdAt), item.phone].filter(Boolean).join(' · ');
+    who.append(name, meta);
+
+    const badges = document.createElement('div');
+    badges.className = 'prayer-badges';
+    for (const [text, cls] of [
+      [item.status === 'prayed' ? 'Prayed' : 'New', item.status],
+      [item.category || 'General', ''],
+      [item.share === 'anonymous' ? 'May share anonymously' : 'Admins only', ''],
+    ]) {
+      const badge = document.createElement('span');
+      badge.className = 'badge ' + cls;
+      badge.textContent = text;
+      badges.appendChild(badge);
+    }
+    head.append(who, badges);
+
+    const text = document.createElement('p');
+    text.className = 'prayer-text';
+    text.textContent = item.request;
+
+    const actions = document.createElement('div');
+    actions.className = 'prayer-actions';
+    const toggle = document.createElement('button');
+    toggle.type = 'button';
+    toggle.className = item.status === 'prayed' ? 'ghost' : '';
+    toggle.textContent = item.status === 'prayed' ? 'Move back to new' : 'Mark as prayed 🙏';
+    toggle.addEventListener('click', async () => {
+      toggle.disabled = true;
+      try {
+        await api('/api/prayer-requests', {
+          method: 'PATCH',
+          body: JSON.stringify({ id: item.id, status: item.status === 'prayed' ? 'new' : 'prayed' }),
+        });
+        await loadPrayerRequests();
+      } catch (error) {
+        $('prayerStatus').textContent = error.message;
+        $('prayerStatus').className = 'err';
+        toggle.disabled = false;
+      }
+    });
+    actions.appendChild(toggle);
+
+    const digits = (item.phone || '').replace(/[^0-9]/g, '');
+    if (digits) {
+      const number = digits.startsWith('0') ? '234' + digits.slice(1) : digits;
+      const whatsapp = document.createElement('a');
+      whatsapp.href = `https://wa.me/${number}?text=${encodeURIComponent('Hello, this is Phos Family. We received your prayer request and we are standing with you in prayer. 🙏')}`;
+      whatsapp.target = '_blank';
+      whatsapp.rel = 'noopener';
+      whatsapp.textContent = 'WhatsApp follow-up';
+      actions.appendChild(whatsapp);
+    }
+
+    const remove = document.createElement('button');
+    remove.type = 'button';
+    remove.className = 'ghost';
+    remove.textContent = 'Delete';
+    remove.addEventListener('click', async () => {
+      if (!confirm(`Delete this prayer request from ${item.name || 'Anonymous'}? This cannot be undone.`)) return;
+      remove.disabled = true;
+      try {
+        await api('/api/prayer-requests', { method: 'DELETE', body: JSON.stringify({ id: item.id }) });
+        await loadPrayerRequests();
+      } catch (error) {
+        $('prayerStatus').textContent = error.message;
+        $('prayerStatus').className = 'err';
+        remove.disabled = false;
+      }
+    });
+    actions.appendChild(remove);
+
+    card.append(head, text);
+    if (item.status === 'prayed' && (item.prayedAt || item.prayedBy)) {
+      const prayedMeta = document.createElement('p');
+      prayedMeta.className = 'prayer-meta';
+      prayedMeta.textContent = `Prayed ${prayerDate(item.prayedAt)}${item.prayedBy ? ' · marked by ' + item.prayedBy : ''}`;
+      card.appendChild(prayedMeta);
+    }
+    card.appendChild(actions);
+    list.appendChild(card);
+  }
+}
+
+async function loadPrayerRequests() {
+  const data = await api('/api/prayer-requests');
+  prayerRequests = data.requests || [];
+  renderPrayerRequests();
+  return data;
+}
+
+$('prayerSearch').addEventListener('input', renderPrayerRequests);
+$('prayerRefresh').addEventListener('click', () => {
+  $('prayerStatus').textContent = 'Refreshing…';
+  $('prayerStatus').className = '';
+  loadPrayerRequests()
+    .then(() => { $('prayerStatus').textContent = 'Up to date.'; $('prayerStatus').className = 'ok'; })
+    .catch((e) => { $('prayerStatus').textContent = e.message; $('prayerStatus').className = 'err'; });
+});
+$('prayerFilterNew').addEventListener('click', () => { prayerFilter = 'new'; renderPrayerRequests(); });
+$('prayerFilterAll').addEventListener('click', () => { prayerFilter = 'all'; renderPrayerRequests(); });
+$('prayerFilterPrayed').addEventListener('click', () => { prayerFilter = 'prayed'; renderPrayerRequests(); });
 
 init();
 </script>
