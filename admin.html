@@ -35,6 +35,17 @@
   .hidden{display:none}
   a{color:var(--flame2)}
   .topbar{display:flex;justify-content:space-between;align-items:center;gap:12px;flex-wrap:wrap}
+  .tabs{display:flex;gap:10px;margin-bottom:18px}
+  .tabs button{flex:1}
+  .tabs button.ghost{color:var(--muted)}
+  select{width:100%;background:#120b08;border:1px solid var(--line);border-radius:12px;color:var(--cream);padding:12px 14px;font-size:16px}
+  .person{display:flex;justify-content:space-between;align-items:center;gap:12px;padding:12px 0;border-bottom:1px solid var(--line)}
+  .person:last-child{border-bottom:0}
+  .person .when{color:var(--flame2);font-weight:700;white-space:nowrap}
+  .person .meta{color:var(--muted);font-size:14px}
+  .person button{padding:8px 14px;font-size:14px}
+  .groupTitle{color:var(--flame2);letter-spacing:.1em;text-transform:uppercase;font-size:13px;margin:18px 0 4px}
+  .today{background:rgba(242,106,27,.12);border:1px solid var(--flame);border-radius:14px;padding:4px 14px;margin-bottom:8px}
 </style>
 </head>
 <body>
@@ -66,6 +77,11 @@
       <div>Signed in as <strong id="who"></strong></div>
       <button id="logoutBtn" type="button" class="ghost">Log out</button>
     </div>
+    <div class="tabs">
+      <button id="tabInfo" type="button">Website information</button>
+      <button id="tabBirthdays" type="button" class="ghost">Birthdays 🎂</button>
+    </div>
+    <div id="infoPanel">
 
     <section class="card">
       <h2>Announcement banner</h2>
@@ -113,11 +129,59 @@
       <textarea id="events" placeholder="14 Feb | Love Culture begins | All are welcome"></textarea>
     </section>
 
-    <div class="actions">
+    </div>
+    <div class="actions" id="saveActions">
       <button id="saveBtn" type="submit">Save changes</button>
       <span id="status"></span>
     </div>
   </form>
+
+  <section id="birthdaysPanel" class="hidden">
+    <div class="card">
+      <h2>Family birthdays 🎂</h2>
+      <p>Private to admins. Sorted by who is celebrating next, so nobody is forgotten.</p>
+      <label for="bSearch">Search a name</label>
+      <input id="bSearch" type="text" placeholder="Type a name…">
+      <div id="bList" style="margin-top:10px"></div>
+      <p id="bEmpty" class="hidden">No birthdays yet. Add the first person below.</p>
+    </div>
+
+    <div class="card">
+      <h2>Add a person</h2>
+      <label for="bName">Full name</label>
+      <input id="bName" type="text" placeholder="e.g. Mary Adeyemi">
+      <div class="row">
+        <div><label for="bDay">Day</label><input id="bDay" type="text" inputmode="numeric" placeholder="14"></div>
+        <div><label for="bMonth">Month</label>
+          <select id="bMonth">
+            <option value="1">January</option><option value="2">February</option><option value="3">March</option>
+            <option value="4">April</option><option value="5">May</option><option value="6">June</option>
+            <option value="7">July</option><option value="8">August</option><option value="9">September</option>
+            <option value="10">October</option><option value="11">November</option><option value="12">December</option>
+          </select>
+        </div>
+      </div>
+      <div class="row">
+        <div><label for="bYear">Year (optional)</label><input id="bYear" type="text" inputmode="numeric" placeholder="1998"></div>
+        <div><label for="bPhone">WhatsApp number (optional)</label><input id="bPhone" type="text" placeholder="2348012345678"></div>
+      </div>
+      <div class="actions" style="margin-top:20px">
+        <button id="bAdd" type="button">Add birthday</button>
+        <span id="bStatus"></span>
+      </div>
+    </div>
+
+    <div class="card">
+      <h2>Add many at once</h2>
+      <p>One person per line: <em>Name, 14 Feb</em> or <em>Name, 14/02</em>. Add a year if you know it: <em>Name, 14 Feb 1998</em>.</p>
+      <label for="bBulk">Paste list</label>
+      <textarea id="bBulk" placeholder="Mary Adeyemi, 14 Feb&#10;John O, 3 Dec 2001"></textarea>
+      <div class="actions" style="margin-top:16px">
+        <button id="bBulkAdd" type="button" class="ghost">Add all</button>
+        <span id="bBulkStatus"></span>
+      </div>
+    </div>
+  </section>
 </div>
 
 <script>
@@ -210,6 +274,156 @@ $('editor').addEventListener('submit', async (event) => {
     status.textContent = error.message; status.className = 'err';
   } finally {
     $('saveBtn').disabled = false;
+  }
+});
+
+// ---- Birthdays ----
+let people = [];
+const MONTHS = ['Jan','Feb','Mar','Apr','May','Jun','Jul','Aug','Sep','Oct','Nov','Dec'];
+
+function daysUntil(person) {
+  const now = new Date();
+  const today = new Date(now.getFullYear(), now.getMonth(), now.getDate());
+  let next = new Date(now.getFullYear(), person.month - 1, person.day);
+  if (next < today) next = new Date(now.getFullYear() + 1, person.month - 1, person.day);
+  return Math.round((next - today) / 86400000);
+}
+
+function whenText(person) {
+  const days = daysUntil(person);
+  if (days === 0) return 'Today! 🎉';
+  if (days === 1) return 'Tomorrow';
+  if (days < 30) return `In ${days} days`;
+  return `${person.day} ${MONTHS[person.month - 1]}`;
+}
+
+function renderBirthdays() {
+  const query = $('bSearch').value.trim().toLowerCase();
+  const sorted = [...people]
+    .filter((person) => person.name.toLowerCase().includes(query))
+    .sort((a, b) => daysUntil(a) - daysUntil(b));
+  const list = $('bList');
+  list.textContent = '';
+  $('bEmpty').classList.toggle('hidden', people.length > 0);
+  const groups = [
+    ['Celebrating today', sorted.filter((p) => daysUntil(p) === 0)],
+    ['Next 7 days', sorted.filter((p) => daysUntil(p) >= 1 && daysUntil(p) <= 7)],
+    ['Coming up', sorted.filter((p) => daysUntil(p) > 7)],
+  ];
+  for (const [title, group] of groups) {
+    if (!group.length) continue;
+    const heading = document.createElement('div');
+    heading.className = 'groupTitle';
+    heading.textContent = title;
+    list.appendChild(heading);
+    for (const person of group) {
+      const row = document.createElement('div');
+      row.className = 'person' + (daysUntil(person) === 0 ? ' today' : '');
+      const left = document.createElement('div');
+      const name = document.createElement('div');
+      name.textContent = person.name;
+      const meta = document.createElement('div');
+      meta.className = 'meta';
+      const nextYear = new Date(Date.now() + daysUntil(person) * 86400000).getFullYear();
+      const age = person.year ? ` · turns ${nextYear - person.year}` : '';
+      meta.textContent = `${person.day} ${MONTHS[person.month - 1]}${person.year ? ' ' + person.year : ''}${age}`;
+      left.append(name, meta);
+      const right = document.createElement('div');
+      right.style.display = 'flex'; right.style.gap = '8px'; right.style.alignItems = 'center';
+      const when = document.createElement('span');
+      when.className = 'when';
+      when.textContent = whenText(person);
+      right.appendChild(when);
+      if (person.phone) {
+        const wish = document.createElement('button');
+        wish.type = 'button'; wish.className = 'ghost'; wish.textContent = 'Wish 🎂';
+        wish.addEventListener('click', () => {
+          const number = person.phone.replace(/[^0-9]/g, '');
+          const text = encodeURIComponent(`Happy birthday, ${person.name.split(' ')[0]}! 🎉 The Phos Family celebrates you today. May God's light shine brighter in your new year.`);
+          window.open(`https://wa.me/${number}?text=${text}`, '_blank');
+        });
+        right.appendChild(wish);
+      }
+      const remove = document.createElement('button');
+      remove.type = 'button'; remove.className = 'ghost'; remove.textContent = 'Remove';
+      remove.addEventListener('click', async () => {
+        if (!confirm(`Remove ${person.name} from birthdays?`)) return;
+        people = people.filter((p) => p !== person);
+        await saveBirthdays();
+      });
+      right.appendChild(remove);
+      row.append(left, right);
+      list.appendChild(row);
+    }
+  }
+}
+
+async function saveBirthdays() {
+  const result = await api('/api/birthdays', { method: 'POST', body: JSON.stringify({ people }) });
+  people = result.people;
+  renderBirthdays();
+}
+
+async function loadBirthdays() {
+  const data = await api('/api/birthdays');
+  people = data.people || [];
+  renderBirthdays();
+}
+
+function showTab(birthdays) {
+  $('infoPanel').classList.toggle('hidden', birthdays);
+  $('saveActions').classList.toggle('hidden', birthdays);
+  $('birthdaysPanel').classList.toggle('hidden', !birthdays);
+  $('tabInfo').className = birthdays ? 'ghost' : '';
+  $('tabBirthdays').className = birthdays ? '' : 'ghost';
+  if (birthdays) loadBirthdays().catch((e) => { $('bStatus').textContent = e.message; $('bStatus').className = 'err'; });
+}
+$('tabInfo').addEventListener('click', () => showTab(false));
+$('tabBirthdays').addEventListener('click', () => showTab(true));
+$('bSearch').addEventListener('input', renderBirthdays);
+
+$('bAdd').addEventListener('click', async () => {
+  const status = $('bStatus');
+  const name = $('bName').value.trim();
+  const day = parseInt($('bDay').value, 10);
+  const month = parseInt($('bMonth').value, 10);
+  const year = parseInt($('bYear').value, 10) || null;
+  if (!name || !day || day < 1 || day > 31) {
+    status.textContent = 'Enter a name and a valid day.'; status.className = 'err'; return;
+  }
+  people.push({ name, day, month, year, phone: $('bPhone').value.trim() });
+  status.textContent = 'Saving…'; status.className = '';
+  try {
+    await saveBirthdays();
+    $('bName').value = ''; $('bDay').value = ''; $('bYear').value = ''; $('bPhone').value = '';
+    status.textContent = `${name} added.`; status.className = 'ok';
+  } catch (error) {
+    status.textContent = error.message; status.className = 'err';
+  }
+});
+
+$('bBulkAdd').addEventListener('click', async () => {
+  const status = $('bBulkStatus');
+  const monthNames = { jan:1,feb:2,mar:3,apr:4,may:5,jun:6,jul:7,aug:8,sep:9,oct:10,nov:11,dec:12 };
+  let added = 0; let skipped = 0;
+  for (const line of $('bBulk').value.split('\n').map((s) => s.trim()).filter(Boolean)) {
+    const match = line.match(/^(.+?)[,\s]+(\d{1,2})[\s\/.-]+([A-Za-z]{3,9}|\d{1,2})(?:[\s\/.-]+(\d{4}))?/);
+    if (!match) { skipped++; continue; }
+    const month = /^\d+$/.test(match[3]) ? parseInt(match[3], 10) : monthNames[match[3].slice(0, 3).toLowerCase()];
+    const day = parseInt(match[2], 10);
+    if (!month || day < 1 || day > 31) { skipped++; continue; }
+    people.push({ name: match[1].trim(), day, month, year: match[4] ? parseInt(match[4], 10) : null, phone: '' });
+    added++;
+  }
+  if (!added) { status.textContent = 'No lines could be read. Check the format.'; status.className = 'err'; return; }
+  status.textContent = 'Saving…'; status.className = '';
+  try {
+    await saveBirthdays();
+    $('bBulk').value = '';
+    status.textContent = `${added} added${skipped ? `, ${skipped} skipped` : ''}.`;
+    status.className = 'ok';
+  } catch (error) {
+    status.textContent = error.message; status.className = 'err';
   }
 });
 
