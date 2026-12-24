@@ -58,6 +58,11 @@
   .person .when{color:var(--flame2);font-weight:700;white-space:nowrap}
   .person .meta{color:var(--muted);font-size:14px}
   .person button{padding:8px 14px;font-size:14px}
+  .person .remove-btn{display:none}
+  #bList.manage-mode .person .remove-btn{display:inline-block}
+  .manage-row{display:flex;justify-content:flex-end;margin-top:14px}
+  .manage-row button{padding:8px 14px;font-size:13px;color:var(--muted)}
+  .manage-note{color:var(--flame2);font-size:13px;margin:10px 0 0;text-align:right}
   .groupTitle{color:var(--flame2);letter-spacing:.1em;text-transform:uppercase;font-size:13px;margin:18px 0 4px}
   .today{background:rgba(242,106,27,.12);border:1px solid var(--flame);border-radius:14px;padding:4px 14px;margin-bottom:8px}
 </style>
@@ -164,6 +169,8 @@
       <input id="bSearch" type="text" placeholder="Type a name…">
       <div id="bList" style="margin-top:10px"></div>
       <p id="bEmpty" class="hidden">No birthdays yet. Add the first person below.</p>
+      <p id="bManageNote" class="manage-note hidden">Manage mode is on — Remove buttons are showing. Tap “Done managing” to hide them again.</p>
+      <div class="manage-row"><button id="bManageToggle" type="button" class="ghost">Manage list</button></div>
     </div>
 
     <div class="card">
@@ -372,7 +379,7 @@ function personRow(person) {
     right.appendChild(wish);
   });
   const remove = document.createElement('button');
-  remove.type = 'button'; remove.className = 'ghost'; remove.textContent = 'Remove';
+  remove.type = 'button'; remove.className = 'ghost remove-btn'; remove.textContent = 'Remove';
   remove.addEventListener('click', async () => {
     if (!confirm(`Remove ${person.name} from birthdays?`)) return;
     people = people.filter((p) => p !== person);
@@ -420,6 +427,15 @@ async function saveBirthdays() {
   renderBirthdays();
 }
 
+let birthdayManageMode = false;
+function setBirthdayManageMode(on) {
+  birthdayManageMode = on;
+  $('bList').classList.toggle('manage-mode', on);
+  $('bManageNote').classList.toggle('hidden', !on);
+  $('bManageToggle').textContent = on ? 'Done managing' : 'Manage list';
+}
+$('bManageToggle').addEventListener('click', () => setBirthdayManageMode(!birthdayManageMode));
+
 async function loadBirthdays() {
   const data = await api('/api/birthdays');
   people = data.people || [];
@@ -436,7 +452,7 @@ function showTab(mode) {
   $('tabInfo').className = mode === 'info' ? '' : 'ghost';
   $('tabBirthdays').className = birthdays ? '' : 'ghost';
   $('tabPrayer').className = prayer ? '' : 'ghost';
-  if (birthdays) loadBirthdays().catch((e) => { $('bStatus').textContent = e.message; $('bStatus').className = 'err'; });
+  if (birthdays) { setBirthdayManageMode(false); loadBirthdays().catch((e) => { $('bStatus').textContent = e.message; $('bStatus').className = 'err'; }); }
   if (prayer) loadPrayerRequests().catch((e) => { $('prayerStatus').textContent = e.message; $('prayerStatus').className = 'err'; });
 }
 $('tabInfo').addEventListener('click', () => showTab('info'));
